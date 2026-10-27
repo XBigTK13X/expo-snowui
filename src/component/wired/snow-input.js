@@ -5,12 +5,35 @@ import { useFocusContext } from '../../context/snow-focus-context'
 
 export const SnowInput = (props) => {
     const { SnowStyle } = useStyleContext(props)
+    const inputRef = React.useRef(null)
+    const isSubmittingRef = React.useRef(false)
+    const isKeyboardOpenRef = React.useRef(false)
+    const isUnmountingRef = React.useRef(false)
+    const blockOpenRef = React.useRef(false)
+
+    const valueRef = React.useRef(props.value)
+    valueRef.current = props.value
+
+    const openKeyboard = () => {
+        if (blockOpenRef.current || isSubmittingRef.current || isUnmountingRef.current) {
+            return
+        }
+        isKeyboardOpenRef.current = true
+        inputRef.current?.focus()
+    }
+
     const { focusWrap, isFocused, focusRef } = useFocusContext('text-input', {
         ...props,
         canFocus: true,
-        onPress: () => inputRef.current?.focus()
+        onPress: () => {
+            if (isFocused) {
+                openKeyboard()
+            }
+        }
     })
-    const inputRef = React.useRef(null)
+
+    const isFocusedRef = React.useRef(isFocused)
+    isFocusedRef.current = isFocused
 
     let textStyle = [SnowStyle.component.input.text]
     if (props.short) {
@@ -21,39 +44,75 @@ export const SnowInput = (props) => {
     }
 
     const onSubmit = (textValue) => {
-        const text = textValue || props.value
+        if (isSubmittingRef.current || isUnmountingRef.current) {
+            return
+        }
+        isSubmittingRef.current = true
+        blockOpenRef.current = true
+
+        const text = textValue || valueRef.current
+        Keyboard.dismiss()
+        inputRef.current?.blur()
+
         if (props.onSubmit) {
             props.onSubmit(text)
         }
-        inputRef.current?.blur()
+
+        setTimeout(() => {
+            isSubmittingRef.current = false
+            blockOpenRef.current = false
+        }, 500)
     }
 
     React.useEffect(() => {
+        const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
+            isKeyboardOpenRef.current = true
+        })
+
         const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
-            if (isFocused) {
-                onSubmit(props.value)
+            const wasOpen = isKeyboardOpenRef.current
+            isKeyboardOpenRef.current = false
+            inputRef.current?.blur()
+
+            if (wasOpen && isFocusedRef.current && !isUnmountingRef.current && !blockOpenRef.current) {
+                onSubmit(valueRef.current)
             }
         })
 
-        return () => hideSubscription.remove()
-    }, [isFocused, props.value])
+        return () => {
+            isUnmountingRef.current = true
+            showSubscription.remove()
+            hideSubscription.remove()
+            Keyboard.dismiss()
+        }
+    }, [])
 
     React.useEffect(() => {
-        if (isFocused && inputRef.current) {
-            inputRef.current.focus()
+        if (!isFocused) {
+            blockOpenRef.current = true
+            isKeyboardOpenRef.current = false
+            Keyboard.dismiss()
+            inputRef.current?.blur()
+            setTimeout(() => {
+                blockOpenRef.current = false
+            }, 300)
         }
     }, [isFocused])
 
-    const onChangeText = (val) => {
+    const onChangeText = (textValue) => {
         if (props.onValueChange) {
-            props.onValueChange(val)
+            props.onValueChange(textValue)
         }
     }
 
     return focusWrap(
         <Pressable
             ref={focusRef}
-            onPress={() => inputRef.current?.focus()}
+            onPress={() => {
+                if (isFocused) {
+                    openKeyboard()
+                }
+            }}
             style={textStyle} >
             <TextInput
                 ref={inputRef}
@@ -69,8 +128,7 @@ export const SnowInput = (props) => {
                 editable={true}
                 focusable={false}
                 onChangeText={onChangeText}
-                onSubmitEditing={(evt) => onSubmit(evt.nativeEvent.text)}
-                onEndEditing={(evt) => onSubmit(evt.nativeEvent.text)}
+                onSubmitEditing={(eventObject) => onSubmit(eventObject.nativeEvent.text)}
                 value={props.value}
             />
         </Pressable>
