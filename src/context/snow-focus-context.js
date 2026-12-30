@@ -39,6 +39,7 @@ export const useFocusContext = (componentName, props) => {
         focusOn,
         setFocusStart,
         setBoundary,
+        removeBoundary,
         moveFocusRight,
         moveFocusUp,
         moveFocusDown,
@@ -97,7 +98,7 @@ export const useFocusContext = (componentName, props) => {
             if (boundaryName) setBoundary(boundaryName, focusPath)
             return () => {
                 unregisterFocus(focusPath)
-                if (boundaryName) setBoundary(null)
+                if (boundaryName) removeBoundary(focusPath)
             }
         }
     }, [])
@@ -236,7 +237,8 @@ export const FocusContextProvider = (props) => {
     const focusedPathRef = React.useRef(null)
     const focusStartRef = React.useRef(null)
 
-    const boundaryNameRef = React.useRef(null)
+    // The last boundary is the active one. Removing it returns to the one underneath.
+    const boundariesRef = React.useRef([])
 
     const scrollViewRef = React.useRef(null)
     const scrollOffsetRef = React.useRef(0)
@@ -250,13 +252,26 @@ export const FocusContextProvider = (props) => {
         if (!FOCUS_ENABLED) {
             return
         }
-        if (name) {
-            boundaryNameRef.current = name
-            setBoundaryPath(path)
-            navUpdate({ boundaryName: name })
+        boundariesRef.current = [...boundariesRef.current, { name, path }]
+        applyBoundary()
+    }
+
+    const removeBoundary = (path) => {
+        if (!FOCUS_ENABLED) {
+            return
+        }
+        const index = boundariesRef.current.findLastIndex((boundary) => boundary.path === path)
+        if (index === -1) return
+        boundariesRef.current = boundariesRef.current.toSpliced(index, 1)
+        applyBoundary()
+    }
+
+    const applyBoundary = () => {
+        const active = boundariesRef.current.at(-1)
+        setBoundaryPath(active?.path ?? null)
+        if (active) {
+            navUpdate({ boundaryName: active.name })
         } else {
-            boundaryNameRef.current = null
-            setBoundaryPath(null)
             navRemove('boundaryName')
         }
     }
@@ -486,6 +501,29 @@ export const FocusContextProvider = (props) => {
         return node?.hash ?? focusedHashRef.current ?? null
     }
 
+    // Prefers the given hash, then the focusStart, then the first element that can be focused
+    const findFocusWithin = (containerPath, preferredHash) => {
+        if (!FOCUS_ENABLED) {
+            return null
+        }
+        const preferred = registryRef.current.findHash(preferredHash)
+        if (preferred?.path.startsWith(containerPath + Tree.DELIM)) return preferred.hash
+
+        let start = null
+        let first = null
+        const search = (node) => {
+            if (node.value?.canFocus) {
+                first = first ?? node.hash
+                // When there are many, the last one to mount claims focus
+                if (node.value.focusStart) start = node.hash
+            }
+            for (const child of node.children.values()) search(child)
+        }
+        const container = registryRef.current.find(containerPath)
+        if (container) search(container)
+        return start ?? first
+    }
+
     actionsRef.current = {
         onUp: moveFocusUp,
         onDown: moveFocusDown,
@@ -543,6 +581,8 @@ export const FocusContextProvider = (props) => {
         unregisterFocus,
         setFocusStart,
         setBoundary,
+        removeBoundary,
+        findFocusWithin,
         setScrollViewRef,
         setScrollViewHeight: handleSetScrollViewHeight,
         setScrollOffset,

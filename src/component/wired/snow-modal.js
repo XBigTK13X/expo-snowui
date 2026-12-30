@@ -1,6 +1,7 @@
 import React from 'react'
 import { ParentPathContext, useFocusContext } from '../../context/snow-focus-context'
 import { useInputContext } from '../../context/snow-input-context'
+import { useLayerContext } from '../../context/snow-layer-context'
 import { useStyleContext } from '../../context/snow-style-context'
 
 import SnowView from './snow-view'
@@ -10,7 +11,11 @@ import SnowText from '../snow-text'
 export const SnowModal = (props) => {
     const { SnowStyle } = useStyleContext(props)
     const { addBackListener, removeBackListener } = useInputContext()
-    const { focusPath, focusWrap, focusOn } = useFocusContext('modal', {
+    const { modalPayloads, setModalPath } = useLayerContext()
+    // Stacked modals need different paths.
+    // Otherwise they share a focus boundary, and focus can move from the top modal into one underneath.
+    const componentName = props.depth ? `modal-${props.depth}` : 'modal'
+    const { focusPath, focusWrap, focusOn } = useFocusContext(componentName, {
         ...props,
         boundary: props.boundary ?? 'modal'
     })
@@ -19,8 +24,15 @@ export const SnowModal = (props) => {
         return <SnowText>SnowModal requires an onRequestClose prop</SnowText>
     }
 
+    // Every back listener hears each press, but only the top modal should close.
+    // Modals rendered directly, instead of with pushModal, have no depth and always respond.
+    const isCoveredRef = React.useRef(false)
+    isCoveredRef.current = !!props.depth && props.depth < modalPayloads.length
+
     React.useEffect(() => {
+        if (props.depth) setModalPath(props.depth, focusPath)
         const backListenerKey = addBackListener(() => {
+            if (isCoveredRef.current) return false
             props.onRequestClose()
             return true
         })

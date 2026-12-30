@@ -114,10 +114,7 @@ const NestedModal = (props) => {
               focusStart
               focusKey="close-top-button"
               title="Close Top"
-              onPress={() => {
-                props.closeModal()
-                props.clearModals()
-              }} />
+              onPress={props.popModal} />
           </>
         )
       },
@@ -125,7 +122,7 @@ const NestedModal = (props) => {
         focusStart: true,
         center: true,
         obscure: true,
-        onRequestClose: props.closeModal
+        onRequestClose: props.popModal
       }
     })
   }, [])
@@ -211,7 +208,8 @@ export default function ModalPage(props) {
           openOverlay,
           closeOverlay,
           closeModal,
-          pushModal
+          pushModal,
+          popModal
         }
       })
     }

@@ -273,6 +273,89 @@ describe('Navigation', () => {
         await press('down')
         expect(focused()).toBe('view-0x-0y_second-text-button-0x-1y')
     })
+
+    test('focus cannot move from the top modal into one underneath', async () => {
+        const layer = (name) => ({
+            props: { onRequestClose: () => snow.popModal() },
+            render: () => <SnowTextButton focusKey={name} focusStart title={name} onPress={() => { }} />
+        })
+        await act(async () => { snow.pushModal(layer('bottom')) })
+        await wait(MOUNT)
+        expect(focused()).toContain('bottom-text-button')
+        await act(async () => { snow.pushModal(layer('top')) })
+        await wait(MOUNT)
+        for (const key of ['up', 'down', 'left', 'right']) {
+            await press(key)
+            expect([key, focused()]).toEqual([key, expect.stringContaining('top-text-button')])
+        }
+    })
+
+    test('back closes one modal at a time, and focus returns to the layer underneath', async () => {
+        await act(async () => { snow.navPush({ path: '/plain', func: false }) })
+        await wait(MOUNT)
+        const close = jest.fn(() => snow.popModal())
+        // Pushes another modal while mounting, before this one has claimed focus
+        const Bottom = () => {
+            React.useEffect(() => {
+                snow.pushModal({
+                    props: { onRequestClose: close },
+                    render: () => <SnowTextButton focusKey="top" focusStart title="top" onPress={() => { }} />
+                })
+            }, [])
+            return (
+                <>
+                    <SnowTextButton focusKey="other" title="other" onPress={() => { }} />
+                    <SnowTextButton focusKey="bottom" focusStart yy={1} title="bottom" onPress={() => { }} />
+                </>
+            )
+        }
+        await act(async () => {
+            snow.pushModal({ props: { onRequestClose: close }, render: () => <Bottom /> })
+        })
+        await wait(MOUNT)
+        expect(focused()).toContain('top-text-button')
+
+        await act(async () => { native.backHandler() })
+        await wait(MOUNT)
+        expect(close).toHaveBeenCalledTimes(1)
+        expect(focused()).toContain('bottom-text-button')
+        // The boundary of the bottom modal is active again
+        await press('down')
+        expect(focused()).toContain('bottom-text-button')
+        await press('up')
+        expect(focused()).toContain('other-text-button')
+
+        await act(async () => { native.backHandler() })
+        await wait(MOUNT)
+        expect(close).toHaveBeenCalledTimes(2)
+        expect(focused()).toBe('view-0x-0y_first-text-button-0x-0y')
+    })
+
+    test('clearing stacked modals returns focus to the page', async () => {
+        const layer = (name) => ({
+            props: { onRequestClose: () => snow.popModal() },
+            render: () => <SnowTextButton focusKey={name} focusStart title={name} onPress={() => { }} />
+        })
+        for (const name of ['bottom', 'top']) {
+            await act(async () => { snow.pushModal(layer(name)) })
+            await wait(MOUNT)
+        }
+        // A page often pops its own modal in an effect cleanup, after everything was already cleared
+        await act(async () => { snow.clearModals(); snow.popModal() })
+        await wait(MOUNT)
+        expect(focused()).toBe(tab(0))
+    })
+
+    test('route param updates made before a render build on each other', async () => {
+        await act(async () => {
+            snow.navUpdate({ one: 1, two: 2 })
+            snow.navRemove('one')
+            snow.navUpdate({ three: 3 })
+        })
+        await wait(SETTLE)
+        expect(snow.currentRoute.routeParams).toMatchObject({ two: 2, three: 3 })
+        expect(snow.currentRoute.routeParams).not.toHaveProperty('one')
+    })
 })
 
 describe('Scrolling', () => {

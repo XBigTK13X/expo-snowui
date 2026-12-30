@@ -3,6 +3,7 @@ const React = require('react')
 // Tests read and control the native side through this object
 const native = {
     remoteHandler: null,
+    backHandler: null,
     measured: [],
     scrolls: [],
     positions: {}
@@ -28,7 +29,12 @@ module.exports = {
     Platform: { OS: 'android', isTV: true },
     Dimensions: { get: () => ({ width: 1920, height: 1080 }) },
     useWindowDimensions: () => ({ width: 1920, height: 1080 }),
-    BackHandler: { addEventListener: () => ({ remove: () => { } }) },
+    BackHandler: {
+        addEventListener: (eventName, handler) => {
+            native.backHandler = handler
+            return { remove: () => { } }
+        }
+    },
     useTVEventHandler: (handler) => { native.remoteHandler = handler },
     findNodeHandle: (ref) => ref.testID,
     UIManager: {

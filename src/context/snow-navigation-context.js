@@ -233,24 +233,36 @@ export function NavigationContextProvider(props) {
         }
     }, [pageLookup, navigationHistory])
 
+    // Several updates can be queued before the next render.
+    // Each has to build on the one before it, or it would bring back params that were just changed or removed.
+    const updateRouteParams = (getParams) => {
+        setNavigationHistory((prev) => {
+            if (!prev?.length) return prev
+            const result = [...prev]
+            const route = result.at(-1)
+            // In place for the same reason as navPush, see the comment on the context below
+            route.routeParams = getParams(route.routeParams || {})
+            if (Platform.OS === 'web') {
+                window.history.replaceState(route.routeParams, '', util.stateToUrl(route.routePath, route.routeParams))
+            }
+            if (DEBUG) {
+                prettyLog({ context: 'navigation', action: 'updateRouteParams', prev, result })
+            }
+            return result
+        })
+    }
+
     const navUpdate = ((delta) => {
         if (popInProgressRef.current) return
-        const latestParams = navigationHistoryRef.current?.at(-1)?.routeParams || {}
-        navPush({
-            params: { ...latestParams, ...delta },
-            func: false,
-            replace: true
-        })
+        updateRouteParams((params) => ({ ...params, ...delta }))
     })
 
     const navRemove = ((urlParam) => {
         if (popInProgressRef.current) return
-        const latestParams = { ...(navigationHistoryRef.current?.at(-1)?.routeParams || {}) }
-        delete latestParams[urlParam]
-        navPush({
-            params: latestParams,
-            func: false,
-            replace: true
+        updateRouteParams((params) => {
+            const result = { ...params }
+            delete result[urlParam]
+            return result
         })
     })
 

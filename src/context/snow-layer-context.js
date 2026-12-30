@@ -18,6 +18,7 @@ export function useLayerContext() {
 export function LayerContextProvider(props) {
     const {
         focusOn,
+        findFocusWithin,
         resetFocusStart,
         getActiveFocusedHash
     } = useFocusAppContext()
@@ -31,7 +32,10 @@ export function LayerContextProvider(props) {
 
     const [modalPayloads, setModalPayloads] = React.useState([])
     const [overlayPayload, setOverlayPayload] = React.useState(null)
-    const premodalHashRef = React.useRef(null)
+    // What was focused when each open modal was pushed, from bottom to top
+    const premodalHashesRef = React.useRef([])
+    // The focus path of each open modal, by depth. The bottom modal has a depth of 1.
+    const modalPathsRef = React.useRef({})
 
     React.useEffect(() => {
         blockBackAction(!!modalPayloads?.length)
@@ -55,7 +59,7 @@ export function LayerContextProvider(props) {
         if (DEBUG) {
             prettyLog({ context: 'layer', action: 'pushModal', modalPayloads, payload })
         }
-        premodalHashRef.current = getActiveFocusedHash()
+        premodalHashesRef.current.push(getActiveFocusedHash())
         if (payload?.focusPath) focusOn(payload?.focusPath)
         setModalPayloads((prev) => [...prev, payload])
     }
@@ -69,8 +73,16 @@ export function LayerContextProvider(props) {
             if (result.length) result.pop()
             return result
         })
-        const target = premodalHashRef.current
-        premodalHashRef.current = null
+        // The modals could have already been cleared, which also restored focus
+        if (!premodalHashesRef.current.length) return
+        const premodalHash = premodalHashesRef.current.pop()
+        const depth = premodalHashesRef.current.length
+        // A modal can be pushed before the one underneath has claimed focus.
+        // Then the premodal hash is still an element on the page, which is not where focus belongs.
+        restoreFocus(depth ? findFocusWithin(modalPathsRef.current[depth], premodalHash) : premodalHash)
+    }
+
+    const restoreFocus = (target) => {
         resetFocusStart()
         if (target) {
             navUpdate({ focusedHash: target })
@@ -80,6 +92,14 @@ export function LayerContextProvider(props) {
     }
     const clearModals = () => {
         setModalPayloads([])
+        if (!premodalHashesRef.current.length) return
+        const pageHash = premodalHashesRef.current[0]
+        premodalHashesRef.current = []
+        restoreFocus(pageHash)
+    }
+
+    const setModalPath = (depth, focusPath) => {
+        modalPathsRef.current[depth] = focusPath
     }
 
     if (DEBUG === 'verbose') {
@@ -94,6 +114,7 @@ export function LayerContextProvider(props) {
         pushModal,
         popModal,
         clearModals,
+        setModalPath,
         modalPayloads
     }
     return (
