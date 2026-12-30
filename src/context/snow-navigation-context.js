@@ -233,13 +233,6 @@ export function NavigationContextProvider(props) {
         }
     }, [pageLookup, navigationHistory])
 
-    if (!isReady || !debouncedHistory) {
-        if (DEBUG) {
-            prettyLog({ context: 'navigation', action: 'render short circuit', initialPath, pageLookup, navigationHistory, props })
-        }
-        return <></>
-    }
-
     const navUpdate = ((delta) => {
         if (popInProgressRef.current) return
         const latestParams = navigationHistoryRef.current?.at(-1)?.routeParams || {}
@@ -261,24 +254,47 @@ export function NavigationContextProvider(props) {
         })
     })
 
-    const currentRoute = { ...debouncedHistory.at(-1) }
-    let CurrentPage = pageLookup[currentRoute?.routePath]?.page
+    // navPush replaces routeParams on the existing history entry in place.
+    // Because debouncedHistory shares that entry, param changes (focus moves, tabs, grid pages) are visible
+    // on the very next render instead of after the debounce. Do not make that update immutable,
+    // it would delay every focus move by the debounce and drop rapid presses.
+    //
+    // The debounce then settles with a new array that holds the same entries.
+    // Keying on the entry and its params, instead of the array, stops that from rendering every consumer again.
+    const currentEntry = debouncedHistory?.at(-1)
+    const context = React.useMemo(() => {
+        const currentRoute = { ...currentEntry }
+        return {
+            DEBUG_NAVIGATION: DEBUG,
+            currentRoute,
+            CurrentPage: pageLookup[currentRoute.routePath]?.page,
+            navPush,
+            navPop,
+            navReset,
+            navRemove,
+            navUpdate,
+            blockBackAction,
+            navigationHistory: debouncedHistory
+        }
+    }, [
+        currentEntry,
+        currentEntry?.routeParams,
+        debouncedHistory?.length,
+        pageLookup,
+        DEBUG,
+        props.initialRoutePath,
+        props.resetRoutePath
+    ])
 
-    if (DEBUG === 'verbose') {
-        prettyLog({ context: 'navigation', action: 'render', currentRoute, CurrentPage })
+    if (!isReady || !debouncedHistory) {
+        if (DEBUG) {
+            prettyLog({ context: 'navigation', action: 'render short circuit', initialPath, pageLookup, navigationHistory, props })
+        }
+        return <></>
     }
 
-    const context = {
-        DEBUG_NAVIGATION: DEBUG,
-        currentRoute,
-        CurrentPage,
-        navPush,
-        navPop,
-        navReset,
-        navRemove,
-        navUpdate,
-        blockBackAction,
-        navigationHistory: debouncedHistory
+    if (DEBUG === 'verbose') {
+        prettyLog({ context: 'navigation', action: 'render', currentRoute: context.currentRoute, CurrentPage: context.CurrentPage })
     }
 
     return (

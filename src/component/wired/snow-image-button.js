@@ -8,6 +8,60 @@ import { useFocusContext } from '../../context/snow-focus-context'
 
 import SnowText from '../snow-text'
 
+// Moving focus renders every button, but the image itself never changes because of it.
+const ButtonImage = React.memo((props) => {
+    let imageSource = null
+    if (props.imageUrl) {
+        imageSource = { uri: props.imageUrl }
+    }
+    else {
+        if (props.imageSource) {
+            imageSource = props.imageSource
+        }
+    }
+    return (
+        <Image
+            style={{ width: '100%', height: '100%' }}
+            contentFit="contain"
+            source={imageSource}
+            placeholder={props.placeholder}
+        />
+    )
+})
+
+const ButtonTitle = React.memo((props) => {
+    const { SnowStyle, title } = props
+
+    let fontStyle = [SnowStyle.component.imageButton.text]
+    if (props.small) {
+        fontStyle.push(SnowStyle.component.imageButton.smallText)
+    }
+
+    if (props.overlay) {
+        return (
+            <View style={SnowStyle.component.imageButton.overlayBack}>
+                <SnowText style={[fontStyle, SnowStyle.component.imageButton.overlayFront]}>{title}</SnowText>
+            </View>
+        )
+    }
+
+    let textWrapperStyle = [SnowStyle.component.imageButton.textWrapper]
+    if (props.dull) {
+        textWrapperStyle.push(SnowStyle.component.imageButton.dull)
+    }
+    if (props.selected) {
+        textWrapperStyle.push(SnowStyle.component.imageButton.selected)
+    }
+    if (props.isFocused) {
+        textWrapperStyle.push(SnowStyle.component.imageButton.focused)
+    }
+    return (
+        <View style={textWrapperStyle}>
+            <SnowText style={fontStyle}>{title}</SnowText>
+        </View>
+    )
+})
+
 export const SnowImageButton = (props) => {
     const { SnowStyle } = useStyleContext(props)
     const {
@@ -17,11 +71,8 @@ export const SnowImageButton = (props) => {
 
     const [pressing, setPressing] = React.useState(false)
 
-    let fontStyle = [SnowStyle.component.imageButton.text]
     let title = props.title
-    if (title && title.length > 60) {
-        fontStyle.push(SnowStyle.component.imageButton.smallText)
-    }
+    const smallTitle = Boolean(title && title.length > 60)
     if (title && title.length > 120) {
         title = title.substring(0, 120) + '...'
     }
@@ -65,26 +116,11 @@ export const SnowImageButton = (props) => {
         }
     }
 
-    let textWrapperStyle = [SnowStyle.component.imageButton.textWrapper]
-    if (props.dull) {
-        textWrapperStyle.push(SnowStyle.component.imageButton.dull)
-    }
     if (props.selected) {
         wrapperStyle.push(SnowStyle.component.imageButton.selected)
-        textWrapperStyle.push(SnowStyle.component.imageButton.selected)
     }
     if (isFocused) {
         wrapperStyle.push(SnowStyle.component.imageButton.focused)
-        textWrapperStyle.push(SnowStyle.component.imageButton.focused)
-    }
-    let imageSource = null
-    if (props.imageUrl) {
-        imageSource = { uri: props.imageUrl }
-    }
-    else {
-        if (props.imageSource) {
-            imageSource = props.imageSource
-        }
     }
 
     if (pressing && SnowStyle.isHandheld) {
@@ -96,11 +132,7 @@ export const SnowImageButton = (props) => {
 
     if (props.overlayTitle) {
         if (isFocused && title) {
-            textElement = (
-                <View style={SnowStyle.component.imageButton.overlayBack}>
-                    <SnowText style={[fontStyle, SnowStyle.component.imageButton.overlayFront]}>{title}</SnowText>
-                </View>
-            )
+            textElement = <ButtonTitle SnowStyle={SnowStyle} title={title} small={smallTitle} overlay />
         } else if (!isFocused && props.dull) {
             const dullOverlayStyle = {
                 position: 'absolute',
@@ -115,9 +147,14 @@ export const SnowImageButton = (props) => {
         }
     } else if (title) {
         textElement = (
-            <View style={textWrapperStyle}>
-                <SnowText style={fontStyle}>{title}</SnowText>
-            </View>
+            <ButtonTitle
+                SnowStyle={SnowStyle}
+                title={title}
+                small={smallTitle}
+                dull={props.dull}
+                selected={props.selected}
+                isFocused={isFocused}
+            />
         )
     }
 
@@ -135,10 +172,9 @@ export const SnowImageButton = (props) => {
             onPressOut={() => { setPressing(false) }}
         >
             <View style={imageStyle}>
-                <Image
-                    style={{ width: '100%', height: '100%' }}
-                    contentFit="contain"
-                    source={imageSource}
+                <ButtonImage
+                    imageUrl={props.imageUrl}
+                    imageSource={props.imageSource}
                     placeholder={props.placeholder}
                 />
                 {dullOverlayElement}

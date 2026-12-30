@@ -36,6 +36,7 @@
   "scripts": {
     "example": "yarn workspace expo-snowui-example",
     "test": "jest",
+    "test:focus": "jest --config jest.focus.config.js",
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "clean": "del-cli lib",
@@ -112,6 +113,10 @@
     "silent": false,
     "detectOpenHandles": false,
     "testEnvironment": "jsdom",
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "<rootDir>/src/__tests__/focus/"
+    ],
     "modulePathIgnorePatterns": [
       "<rootDir>/example/node_modules",
       "<rootDir>/lib/",

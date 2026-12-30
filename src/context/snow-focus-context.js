@@ -55,7 +55,8 @@ export const useFocusContext = (componentName, props) => {
     let xx = props?.xx ?? 0
     let yy = props?.yy ?? 0
     let parentPath = props?.parentPath || inheritedParentPath || null
-    let focusKey = props?.focusKey || null
+    // The delimiter separates parents from children, so a key containing it would be seen as an extra parent
+    let focusKey = props?.focusKey ? String(props.focusKey).replaceAll(Tree.DELIM, '-') : null
     let canFocus = props?.canFocus ?? false
     let focusStart = (props?.focusStart ?? false) && canFocus
     let trapFocusRight = props?.trapFocusRight ?? false
@@ -72,6 +73,10 @@ export const useFocusContext = (componentName, props) => {
 
     const isFocused = focusedHash == focusHash
 
+    // Containers can only be focused directly through focusOn, so they are measured when that happens.
+    // This has to match the canFocus found in the registry, which is only set on mount.
+    const measuresOnLayout = React.useRef(canFocus).current
+
     React.useEffect(() => {
         if (FOCUS_ENABLED) {
             registerFocus({
@@ -85,7 +90,8 @@ export const useFocusContext = (componentName, props) => {
                 onPress: actionPress,
                 onLongPress: actionLongPress,
                 trapFocusLeft,
-                trapFocusRight
+                trapFocusRight,
+                measurePosition
             })
             if (focusStart) setFocusStart(focusHash)
             if (boundaryName) setBoundary(boundaryName, focusPath)
@@ -122,6 +128,35 @@ export const useFocusContext = (componentName, props) => {
         }
     })
 
+    const measurePosition = (onMeasured) => {
+        const scrollNode = scrollViewRef.current;
+        if (focusRef.current && scrollNode) {
+            requestAnimationFrame(() => {
+                if (!focusRef.current) return;
+
+                if (Platform.isTV) {
+                    try {
+                        const node = findNodeHandle(focusRef.current);
+                        const scrollTag = findNodeHandle(scrollNode);
+
+                        if (node && scrollTag) {
+                            UIManager.measureLayout(
+                                node,
+                                scrollTag,
+                                () => { },
+                                (xx, yy, width, height) => {
+                                    updateFocus(focusPath, { staticY: yy, height });
+                                    onMeasured?.();
+                                }
+                            );
+                        }
+                    } catch (swallow) {
+                    }
+                }
+            });
+        }
+    }
+
     const focusWrap = (child) => {
         if (!FOCUS_ENABLED) {
             return React.cloneElement(child, {
@@ -155,31 +190,7 @@ export const useFocusContext = (componentName, props) => {
                     ref: focusRef,
                     testID: focusPath,
                     onLayout: (event) => {
-                        const scrollNode = scrollViewRef.current;
-                        if (focusRef.current && scrollNode) {
-                            requestAnimationFrame(() => {
-                                if (!focusRef.current) return;
-
-                                if (Platform.isTV) {
-                                    try {
-                                        const node = findNodeHandle(focusRef.current);
-                                        const scrollTag = findNodeHandle(scrollNode);
-
-                                        if (node && scrollTag) {
-                                            UIManager.measureLayout(
-                                                node,
-                                                scrollTag,
-                                                () => { },
-                                                (xx, yy, width, height) => {
-                                                    updateFocus(focusPath, { staticY: yy, height });
-                                                }
-                                            );
-                                        }
-                                    } catch (swallow) {
-                                    }
-                                }
-                            });
-                        }
+                        if (measuresOnLayout) measurePosition();
                         if (child.props.onLayout) child.props.onLayout(event);
                     }
                 })}
@@ -218,16 +229,14 @@ export const FocusContextProvider = (props) => {
     const actionsRef = React.useRef({})
 
     const registryRef = React.useRef(new Tree.Tree())
-    const adjacenciesRef = React.useRef(new Map())
+    const adjacenciesRef = React.useRef(null)
     const focusedHash = currentRoute?.routeParams?.focusedHash
     const focusedHashRef = React.useRef(null)
     focusedHashRef.current = focusedHash
     const focusedPathRef = React.useRef(null)
     const focusStartRef = React.useRef(null)
-    const focusRouteRef = React.useRef(null)
 
     const boundaryNameRef = React.useRef(null)
-    const boundaryChangedRef = React.useRef(false)
 
     const scrollViewRef = React.useRef(null)
     const scrollOffsetRef = React.useRef(0)
@@ -241,7 +250,6 @@ export const FocusContextProvider = (props) => {
         if (!FOCUS_ENABLED) {
             return
         }
-        boundaryChangedRef.current = true
         if (name) {
             boundaryNameRef.current = name
             setBoundaryPath(path)
@@ -260,24 +268,14 @@ export const FocusContextProvider = (props) => {
         if (DEBUG || props.DEBUG_FOCUS_TREE) {
             prettyLog({ context: 'focus', action: 'setFocusStart', focusStart })
         }
-        const isNewRoute = focusRouteRef.current !== currentRoute?.routePath
-        const isStaleHash = !registryRef.current.findHash(focusedHashRef.current)
-        if (isNewRoute || !focusedHash || isStaleHash || boundaryChangedRef.current) {
-            focusStartRef.current = focusStart
-            boundaryChangedRef.current = false
-            if (isNewRoute) {
-                lastFocusedStaticYRef.current = null
-                navRemove('focusedHash')
-            }
-        } else {
-            focusStartRef.current = focusStart
-        }
+        focusStartRef.current = focusStart
+        lastFocusedStaticYRef.current = null
+        navRemove('focusedHash')
     }
     const updateAdjacencies = useDebouncedCallback(() => {
         if (!FOCUS_ENABLED) {
             return
         }
-        // Without this local state, the neighbor map always prints as empty when it actually has data
         const newMap = NeighborMap.build(registryRef.current)
 
         adjacenciesRef.current = newMap
@@ -297,7 +295,7 @@ export const FocusContextProvider = (props) => {
         if (props.DEBUG_FOCUS_TREE) {
             registryRef.current.debug()
             util.prettyLog({
-                neighbors: Object.fromEntries(newMap),
+                neighbors: newMap.toObject(),
                 count: newMap.size
             })
         }
@@ -323,6 +321,20 @@ export const FocusContextProvider = (props) => {
         if (!FOCUS_ENABLED) {
             return
         }
+        const item = registryRef.current.find(focusPath)?.value
+        if (item && !item.canFocus) {
+            item.measurePosition?.(() => {
+                // Focus could have moved elsewhere while waiting on the measurement
+                if (focusedPathRef.current !== focusPath) return
+                lastFocusedStaticYRef.current = registryRef.current.find(focusPath)?.value?.staticY
+                scrollToItem(focusPath)
+            })
+            return
+        }
+        scrollToItem(focusPath)
+    }
+
+    const scrollToItem = (focusPath) => {
         const node = registryRef.current.find(focusPath)
         const item = node?.value
         const actualScrollRef = scrollViewRef.current
@@ -383,7 +395,7 @@ export const FocusContextProvider = (props) => {
         if (direction === 'left' && sourceEntry.trapFocusLeft) return
         if (direction === 'right' && sourceEntry.trapFocusRight) return
 
-        const destinationFocusPath = adjacenciesRef.current?.get(focusedPathRef.current)?.get(direction)
+        const destinationFocusPath = adjacenciesRef.current?.getNeighbor(focusedPathRef.current, direction)
         if (!destinationFocusPath) return
 
         if (focusBoundaryPath && !destinationFocusPath.startsWith(focusBoundaryPath)) return
@@ -508,7 +520,8 @@ export const FocusContextProvider = (props) => {
             if (node) {
                 focusedPathRef.current = node.value.focusPath
                 const staticY = node.value.staticY
-                if (staticY === lastFocusedStaticYRef.current) return
+                // A container has no position until it is focused, so there is nothing to compare yet
+                if (node.value.canFocus && staticY === lastFocusedStaticYRef.current) return
                 lastFocusedStaticYRef.current = staticY
                 scrollIntoView(node.value.focusPath)
             }

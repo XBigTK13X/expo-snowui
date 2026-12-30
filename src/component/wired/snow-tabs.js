@@ -31,7 +31,8 @@ export const SnowTabs = (props) => {
         tabIndex = parseInt(currentRoute?.routeParams?.[tabKey], 10) ?? 0
     }
 
-    const tabStyle = isPortrait ? null : {
+    // Keep the same object between renders so that the merged style can be reused by every child
+    const tabStyle = React.useMemo(() => isPortrait ? null : {
         color: {
             fade: SnowStyle.color.panel
         },
@@ -50,7 +51,7 @@ export const SnowTabs = (props) => {
                 }
             }
         }
-    }
+    }, [isPortrait, SnowStyle])
 
     const changeTab = (newIndex, trigger) => {
         navUpdate({

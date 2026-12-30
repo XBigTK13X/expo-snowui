@@ -1,31 +1,75 @@
-export const build = (tree) => {
-    const neighborMap = new Map()
+const DIRECTIONS = ['up', 'down', 'left', 'right']
 
-    for (const focusPath of tree.getPaths()) {
-        const directions = new Map([
-            ['up', null],
-            ['down', null],
-            ['left', null],
-            ['right', null]
-        ])
-
-        for (const direction of directions.keys()) {
-            directions.set(direction, findSpatialNeighbor(tree, focusPath, direction))
-        }
-
-        neighborMap.set(focusPath, directions)
+// Copy only what the neighbor search needs.
+// Elements registering or unregistering after this do not change the answers until the next build.
+const copyNode = (node, parent, nodes) => {
+    const copy = {
+        path: node.path,
+        parent,
+        children: new Map(),
+        value: node.value ? {
+            xx: node.value.xx,
+            yy: node.value.yy,
+            canFocus: node.value.canFocus
+        } : null
     }
-
-    return neighborMap
+    nodes.set(copy.path, copy)
+    for (const [segmentName, child] of node.children) {
+        copy.children.set(segmentName, copyNode(child, copy, nodes))
+    }
+    return copy
 }
 
-function findSpatialNeighbor(tree, startPath, direction) {
-    const originNode = tree.find(startPath)
-    if (!originNode || !originNode.value) return null
+// A key press only needs one direction from one element.
+// Searching when asked, instead of for every element up front, keeps rebuilds cheap on large pages.
+export const build = (tree) => {
+    const nodes = new Map()
+    copyNode(tree.root, null, nodes)
+    const found = new Map()
+
+    const getNeighbor = (focusPath, direction) => {
+        const node = nodes.get(focusPath)
+        if (!node) return null
+
+        let neighbors = found.get(focusPath)
+        if (!neighbors) {
+            neighbors = {}
+            found.set(focusPath, neighbors)
+        }
+        if (neighbors[direction] === undefined) {
+            neighbors[direction] = findSpatialNeighbor(node, direction)
+        }
+        return neighbors[direction]
+    }
+
+    // This searches everything, so it is only meant for debugging
+    const toObject = () => {
+        const result = {}
+        for (const focusPath of nodes.keys()) {
+            result[focusPath] = {}
+            for (const direction of DIRECTIONS) {
+                result[focusPath][direction] = getNeighbor(focusPath, direction)
+            }
+        }
+        return result
+    }
+
+    return { getNeighbor, toObject, size: nodes.size }
+}
+
+function findSpatialNeighbor(originNode, direction) {
+    if (!originNode.value) return null
 
     let currentSearchNode = originNode
 
     while (currentSearchNode.parent) {
+        // Without a value there are no coordinates to compare against siblings.
+        // This happens when a parentPath was never registered.
+        if (!currentSearchNode.value) {
+            currentSearchNode = currentSearchNode.parent
+            continue
+        }
+
         const siblings = Array.from(currentSearchNode.parent.children.values())
             .filter(node => node !== currentSearchNode)
 

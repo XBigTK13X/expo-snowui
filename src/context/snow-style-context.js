@@ -5,6 +5,27 @@ import { createStyle, getWindowHeight, getWindowWidth } from '../snow-style'
 
 const StyleContext = React.createContext({})
 
+// Merging walks the entire style tree, and it used to run on every render of every component given a snowStyle.
+// The result is shared, so neither SnowStyle nor a snowStyle override should be mutated in place.
+const mergedStyles = new WeakMap()
+
+const mergeStyle = (baseStyle, overrides) => {
+    if (typeof overrides !== 'object') {
+        return _.merge({}, baseStyle, overrides)
+    }
+    let mergedByOverride = mergedStyles.get(baseStyle)
+    if (!mergedByOverride) {
+        mergedByOverride = new WeakMap()
+        mergedStyles.set(baseStyle, mergedByOverride)
+    }
+    let merged = mergedByOverride.get(overrides)
+    if (!merged) {
+        merged = _.merge({}, baseStyle, overrides)
+        mergedByOverride.set(overrides, merged)
+    }
+    return merged
+}
+
 export function useStyleContext(componentProps) {
     let value = React.useContext(StyleContext)
     if (!value) {
@@ -12,7 +33,7 @@ export function useStyleContext(componentProps) {
     }
     if (componentProps?.snowStyle) {
         value = { ...value }
-        value.SnowStyle = _.merge({}, value.SnowStyle, componentProps.snowStyle)
+        value.SnowStyle = mergeStyle(value.SnowStyle, componentProps.snowStyle)
     }
     if (componentProps?.snowConfig) {
         value = { ...value }

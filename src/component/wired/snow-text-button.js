@@ -6,6 +6,41 @@ import { useStyleContext } from '../../context/snow-style-context'
 
 import SnowText from '../snow-text'
 
+// Moving focus renders every button, but only the wrapper of two of them changes.
+// Memoizing the content skips the rest of the work.
+const TextButtonContent = React.memo((props) => {
+    const { SnowStyle } = props
+
+    let textStyle = [SnowStyle.component.textButton.text]
+    let title = props.title
+    if (!title) {
+        title = ''
+    }
+    if (title.length > 60) {
+        textStyle.push(SnowStyle.component.textButton.smallText)
+    }
+    if (title.length > 120) {
+        title = title.substring(0, 120) + '...'
+    }
+    if (props.short) {
+        textStyle.push(SnowStyle.component.textButton.shortText)
+    }
+    if (props.fade) {
+        textStyle.push(SnowStyle.component.textButton.fadeText)
+    }
+
+    let containerStyle = [SnowStyle.component.textButton.textContainer]
+    if (props.short) {
+        containerStyle = [SnowStyle.component.textButton.shortContainer]
+    }
+
+    return (
+        <View style={containerStyle}>
+            <SnowText noSelect style={textStyle}>{title}</SnowText>
+        </View>
+    )
+})
+
 export const SnowTextButton = (props) => {
     const { SnowStyle } = useStyleContext(props)
     const { focusWrap, isFocused } = useFocusContext('text-button', {
@@ -40,29 +75,6 @@ export const SnowTextButton = (props) => {
         wrapperStyle.push(props.style)
     }
 
-    let textStyle = [SnowStyle.component.textButton.text]
-    let title = props.title
-    if (!title) {
-        title = ''
-    }
-    if (title.length > 60) {
-        textStyle.push(SnowStyle.component.textButton.smallText)
-    }
-    if (title.length > 120) {
-        title = title.substring(0, 120) + '...'
-    }
-    if (props.short) {
-        textStyle.push(SnowStyle.component.textButton.shortText)
-    }
-    if (props.fade) {
-        textStyle.push(SnowStyle.component.textButton.fadeText)
-    }
-
-    let containerStyle = [SnowStyle.component.textButton.textContainer]
-    if (props.short) {
-        containerStyle = [SnowStyle.component.textButton.shortContainer]
-    }
-
     if (pressing && SnowStyle.isHandheld) {
         wrapperStyle.push(SnowStyle.pressing)
     }
@@ -74,9 +86,12 @@ export const SnowTextButton = (props) => {
             onPressIn={() => { setPressing(true) }}
             onPressOut={() => { setPressing(false) }}
         >
-            <View style={containerStyle}>
-                <SnowText noSelect style={textStyle}>{title}</SnowText>
-            </View>
+            <TextButtonContent
+                SnowStyle={SnowStyle}
+                title={props.title}
+                short={props.short}
+                fade={props.fade}
+            />
         </Pressable>
     )
 }
