@@ -1,5 +1,5 @@
 import React from 'react'
-import { useFocusContext } from '../../context/snow-focus-context'
+import { ParentPathContext, useFocusContext } from '../../context/snow-focus-context'
 import { useInputContext } from '../../context/snow-input-context'
 import { useStyleContext } from '../../context/snow-style-context'
 
@@ -48,13 +48,17 @@ export const SnowModal = (props) => {
     if (props.style) {
         style.push(props.style)
     }
+    // Modals render outside of the page that opened them, so there is no page path to inherit.
+    // Content inherits the modal's path by default, and can still override it with a parentPath prop.
     return (
-        <SnowFillView
-            scroll={props.scroll}
-            style={style}
-        >
-            {props.render({ ...props, parentPath: focusPath })}
-        </SnowFillView>
+        <ParentPathContext.Provider value={focusPath}>
+            <SnowFillView
+                scroll={props.scroll}
+                style={style}
+            >
+                {props.render({ ...props, parentPath: focusPath })}
+            </SnowFillView>
+        </ParentPathContext.Provider>
     )
 }
 

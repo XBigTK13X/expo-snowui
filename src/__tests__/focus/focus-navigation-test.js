@@ -57,8 +57,19 @@ const OtherPage = () => {
     )
 }
 
-const routePaths = { main: '/main', other: '/other' }
-const routePages = { '/main': MainPage, '/other': OtherPage }
+// Without a focusKey, this has the same path as any other unkeyed view at the root
+const PlainPage = () => {
+    snow = useSnowContext()
+    return (
+        <SnowView>
+            <SnowTextButton focusKey="first" focusStart title="first" onPress={() => { }} />
+            <SnowTextButton focusKey="second" title="second" onPress={() => { }} />
+        </SnowView>
+    )
+}
+
+const routePaths = { main: '/main', other: '/other', plain: '/plain' }
+const routePages = { '/main': MainPage, '/other': OtherPage, '/plain': PlainPage }
 
 const CurrentPage = () => {
     const { CurrentPage: Page } = useSnowContext()
@@ -234,6 +245,33 @@ describe('Navigation', () => {
 
         await press('select', MOUNT)
         expect(focused()).toBe(textCell(1, 0))
+    })
+
+    test('modal content without a parentPath or focusKey stays separate from the page', async () => {
+        await act(async () => { snow.navPush({ path: '/plain', func: false }) })
+        await wait(MOUNT)
+        expect(focused()).toBe('view-0x-0y_first-text-button-0x-0y')
+        await act(async () => {
+            snow.pushModal({
+                props: { onRequestClose: () => snow.popModal() },
+                render: () => (
+                    <SnowView>
+                        <SnowTextButton focusKey="one" focusStart title="one" onPress={() => { }} />
+                        <SnowTextButton focusKey="two" title="two" onPress={() => snow.popModal()} />
+                    </SnowView>
+                )
+            })
+        })
+        await wait(MOUNT)
+        expect(focused()).toBe('view-0x-0y_one-text-button-0x-0y')
+        await press('down')
+        expect(focused()).toBe('view-0x-0y_two-text-button-0x-1y')
+
+        // Closing the modal must not remove the page from the focus tree
+        await press('select', MOUNT)
+        expect(focused()).toBe('view-0x-0y_first-text-button-0x-0y')
+        await press('down')
+        expect(focused()).toBe('view-0x-0y_second-text-button-0x-1y')
     })
 })
 

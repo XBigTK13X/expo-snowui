@@ -37,6 +37,7 @@ module.exports = {
             onSuccess(0, native.positions[node] ?? 0, 100, 100)
         }
     },
+    PanResponder: { create: () => ({ panHandlers: {} }) },
     Keyboard: { addListener: () => ({ remove: () => { } }), dismiss: () => { } },
     Animated: { Value: class { }, View: component('AnimatedView') },
     Easing: {},

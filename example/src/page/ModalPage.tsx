@@ -87,7 +87,7 @@ const FullscreenModal = (props) => {
 const InputsModal = (props) => {
   const [textInput, setTextInput] = React.useState('')
   return (
-    <>
+    <Snow.View>
       <Snow.TextButton
         focusStart
         focusKey="close-button"
@@ -99,7 +99,7 @@ const InputsModal = (props) => {
         focusKey="modal-input"
         value={textInput}
         onValueChange={setTextInput} />
-    </>
+    </Snow.View>
   )
 }
 

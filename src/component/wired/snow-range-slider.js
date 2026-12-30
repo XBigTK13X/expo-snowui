@@ -9,6 +9,7 @@ import { useDebouncedCallback } from 'use-debounce'
 import { useInputContext } from '../../context/snow-input-context'
 import { useFocusContext } from '../../context/snow-focus-context'
 import { useStyleContext } from '../../context/snow-style-context'
+import SnowTextButton from './snow-text-button'
 
 const min = 0.0
 const max = 1.0
@@ -23,6 +24,11 @@ const step = 0.01
 // However, that position can also be decided by the parent by passing in a percent
 // When the component is being manually updated, then parent updates should be ignored
 // Otherwise the parent should take priority
+
+// When props.smallStep is provided, the slider can toggle between normal and small steps
+// TV remote or keyboard: press OK/Enter while focused. Everywhere else: press the button below the track
+// Dragging is normally absolute, the thumb jumps to the finger. One pixel can be larger than a small step
+// So in small mode dragging is relative, the distance that covers one normal step applies one small step
 
 // I first tried @react-native-community/slider
 // It did not offer enough customization of the track and thumb
@@ -41,6 +47,8 @@ export const SnowRangeSlider = (props) => {
         isFocused
     } = useFocusContext('slider', {
         ...props,
+        // The action listener below handles the press. This only stops the focus context from logging it as unhandled
+        onPress: props.onPress ?? (props.smallStep > 0 ? () => { } : undefined),
         canFocus: true,
         trapFocusLeft: true,
         trapFocusRight: true
@@ -56,6 +64,13 @@ export const SnowRangeSlider = (props) => {
     const [applyStepInterval, setApplyStepInterval] = React.useState(null)
     const applyIntervalRef = React.useRef(applyStepInterval)
 
+    // The pan and action handlers are only created on mount, so they read the latest values through refs
+    const smallStepRef = React.useRef(null)
+    smallStepRef.current = props.smallStep > 0 ? props.smallStep : null
+    const [smallMode, setSmallMode] = React.useState(false)
+    const smallModeRef = React.useRef(false)
+    const smallDragRef = React.useRef(null)
+
     const trackRef = React.useRef(null)
     const trackXRef = React.useRef(0)
 
@@ -63,6 +78,9 @@ export const SnowRangeSlider = (props) => {
     if (props.width) {
         sliderWidth = props.width
     }
+
+    const sliderWidthRef = React.useRef(sliderWidth)
+    sliderWidthRef.current = sliderWidth
 
     let onValueChange = props.onValueChange
     if (props.debounce) {
@@ -86,6 +104,42 @@ export const SnowRangeSlider = (props) => {
         onValueChange(percentRef.current)
     }
 
+    const isSmall = () => smallStepRef.current !== null && smallModeRef.current
+
+    const getStep = () => isSmall() ? smallStepRef.current : step
+
+    const toggleSmallMode = () => {
+        if (smallStepRef.current === null) return
+        smallModeRef.current = !smallModeRef.current
+        setSmallMode(smallModeRef.current)
+    }
+
+    // Only used while in small mode
+    const startSmallDrag = (pageX) => {
+        smallDragRef.current = { startX: pageX, startPercent: percentRef.current, changed: false }
+    }
+
+    const moveSmallDrag = (pageX) => {
+        const drag = smallDragRef.current
+        const steps = Math.round((pageX - drag.startX) / (sliderWidthRef.current * step))
+        const next = clamp(drag.startPercent + steps * smallStepRef.current)
+        if (next === percentRef.current) return
+        drag.changed = true
+        percentRef.current = next
+        setPercent(next)
+    }
+
+    const endDrag = () => {
+        const drag = smallDragRef.current
+        smallDragRef.current = null
+        // Touching the track in small mode without dragging has nothing to report
+        if (drag && !drag.changed) {
+            isInteractingRef.current = false
+            return
+        }
+        endInteraction()
+    }
+
     const panRef = React.useRef(
         PanResponder.create({
             onStartShouldSetPanResponder: () => true,
@@ -93,20 +147,34 @@ export const SnowRangeSlider = (props) => {
 
             onPanResponderGrant: (event) => {
                 isInteractingRef.current = true
+                if (isSmall()) {
+                    startSmallDrag(event.nativeEvent.pageX)
+                    return
+                }
                 updateFromPageX(event.nativeEvent.pageX)
             },
 
             onPanResponderMove: (event) => {
                 if (!isInteractingRef.current) return
+                if (smallDragRef.current) {
+                    moveSmallDrag(event.nativeEvent.pageX)
+                    return
+                }
                 updateFromPageX(event.nativeEvent.pageX)
             },
 
+            // End always runs before Release. The small drag is already cleared by then, so only End should report it
             onPanResponderRelease: () => {
+                if (isSmall()) return
                 endInteraction()
             },
 
             onPanResponderEnd: () => {
-                endInteraction()
+                endDrag()
+            },
+
+            onPanResponderTerminate: () => {
+                if (smallDragRef.current) endDrag()
             }
         })
     )
@@ -149,10 +217,13 @@ export const SnowRangeSlider = (props) => {
 
     React.useEffect(() => {
         const actionListenerKey = addActionListener(props.focusKey ?? 'range-slider', {
+            onPress: () => {
+                if (isFocusedRef.current) toggleSmallMode()
+            },
             onRight: () => {
                 if (isFocusedRef.current) {
                     isInteractingRef.current = true
-                    applyStep(step)
+                    applyStep(getStep())
                     clearInterval(applyIntervalRef.current)
                     endInteraction()
                 }
@@ -160,7 +231,7 @@ export const SnowRangeSlider = (props) => {
             onLongRightStart: () => {
                 if (isFocusedRef.current) {
                     isInteractingRef.current = true
-                    longPress(step * 2)
+                    longPress(getStep() * 2)
                 }
             },
             onLongRightEnd: () => {
@@ -170,7 +241,7 @@ export const SnowRangeSlider = (props) => {
             onLeft: () => {
                 if (isFocusedRef.current) {
                     isInteractingRef.current = true
-                    applyStep(-step)
+                    applyStep(-getStep())
                     clearInterval(applyIntervalRef.current)
                     endInteraction()
                 }
@@ -178,7 +249,7 @@ export const SnowRangeSlider = (props) => {
             onLongLeftStart: () => {
                 if (isFocusedRef.current) {
                     isInteractingRef.current = true
-                    longPress(-step * 2)
+                    longPress(-getStep() * 2)
                 }
             },
             onLongLeftEnd: () => {
@@ -201,9 +272,14 @@ export const SnowRangeSlider = (props) => {
         { width: thumbX }
     ]
 
+    const normalThumb = SnowStyle.component.rangeSlider.thumb
+    const showSmall = props.smallStep > 0 && smallMode
+    const thumb = showSmall ? SnowStyle.component.rangeSlider.smallThumb : normalThumb
+
     let thumbStyle = [
-        SnowStyle.component.rangeSlider.thumb,
-        { left: thumbX - SnowStyle.component.rangeSlider.thumb.width / 2 }
+        normalThumb,
+        showSmall && thumb,
+        { left: thumbX - thumb.width / 2 }
     ]
 
     if (isFocused) {
@@ -229,10 +305,22 @@ export const SnowRangeSlider = (props) => {
                 <View style={SnowStyle.component.rangeSlider.rightTrack} />
                 {focusWrap(<Pressable
                     style={thumbStyle}
+                    hitSlop={showSmall ? (normalThumb.width - thumb.width) / 2 : undefined}
                     focusKey={'thumb'}
                     parentPath={focusPath}
                 />)}
             </View>
+            {props.smallStep > 0 && !Platform.isTV ? (
+                <SnowTextButton
+                    parentPath={focusPath}
+                    focusKey="small-step"
+                    snowStyle={props.snowStyle}
+                    style={SnowStyle.component.rangeSlider.smallStepButton}
+                    title="Small Steps"
+                    selected={smallMode}
+                    onPress={toggleSmallMode}
+                />
+            ) : null}
         </View>
     )
 }

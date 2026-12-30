@@ -150,6 +150,7 @@ export function createStyle(overrides) {
         rangeSlider: {
             borderRadius: 16,
             thumbSize: 60,
+            smallThumbSize: 36,
             trackSize: 30
         },
         depth: {
@@ -406,6 +407,14 @@ export function createStyle(overrides) {
                 borderColor: AppStyle.color.coreDark,
                 outlineStyle: 'none',
                 outline: 'none',
+            },
+            smallStepButton: {
+                marginTop: AppStyle.rangeSlider.trackSize
+            },
+            smallThumb: {
+                width: AppStyle.rangeSlider.smallThumbSize,
+                height: AppStyle.rangeSlider.smallThumbSize,
+                borderRadius: AppStyle.rangeSlider.smallThumbSize / 2
             }
         },
         safeArea: {

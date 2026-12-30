@@ -10,7 +10,20 @@ Object.defineProperty(RN.Platform, 'isTV', {
     configurable: true
 });
 
+// The default is a portrait phone, which swaps the tab headers for a modal
+RN.Dimensions.set({
+    window: { width: 1920, height: 1080, scale: 1, fontScale: 1 },
+    screen: { width: 1920, height: 1080, scale: 1, fontScale: 1 }
+});
+
 process.env.EXPO_OS = 'web';
+
+// Browsers have this, but the test environment does not. Web navigation uses it to build urls
+Object.defineProperty(global, 'URLSearchParams', {
+    value: require('url').URLSearchParams,
+    configurable: true,
+    writable: true
+});
 
 global.requestAnimationFrame = (callback) => {
     callback();

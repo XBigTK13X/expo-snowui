@@ -1,6 +1,6 @@
 {
   "name": "@snowsuite/expo-snowui",
-    "version": "1.8.33",
+  "version": "1.8.33",
   "description": "GUI components and contexts shared by snowsuite apps",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -86,6 +86,7 @@
     "@react-native-tvos/config-tv": "0.1.6",
     "@react-native/babel-preset": "0.86.2",
     "@react-native/eslint-config": "^0.86.2",
+    "@react-native/jest-preset": "0.86.2",
     "@release-it/conventional-changelog": "^12.0.0",
     "@testing-library/react-native": "^14.0.1",
     "@types/jest": "^29.5.14",
@@ -102,6 +103,7 @@
     "react-native-builder-bob": "^0.43.0",
     "react-test-renderer": "19.2.8",
     "release-it": "^21.0.1",
+    "test-renderer": "^1.0.0",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
@@ -115,11 +117,13 @@
     "testEnvironment": "jsdom",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "<rootDir>/src/__tests__/focus/"
+      "<rootDir>/src/__tests__/focus/",
+      "<rootDir>/work/"
     ],
     "modulePathIgnorePatterns": [
       "<rootDir>/example/node_modules",
       "<rootDir>/lib/",
+      "<rootDir>/work/",
       "test-utils.js",
       "jest.setup.js"
     ],

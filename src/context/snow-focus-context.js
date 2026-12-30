@@ -23,7 +23,7 @@ Coordinates orientation
 (0,Y)->(X,Y)
 */
 
-const ParentPathContext = React.createContext(null)
+export const ParentPathContext = React.createContext(null)
 const FocusContext = React.createContext(null)
 
 export const useFocusAppContext = () => {
