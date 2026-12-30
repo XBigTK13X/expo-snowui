@@ -22,7 +22,7 @@ export const SnowInput = (props) => {
         inputRef.current?.focus()
     }
 
-    const { focusWrap, isFocused, focusRef } = useFocusContext('text-input', {
+    const { focusWrap, isFocused, focusRef, focusOn, focusPath } = useFocusContext('text-input', {
         ...props,
         canFocus: true,
         onPress: () => {
@@ -91,7 +91,8 @@ export const SnowInput = (props) => {
         if (!isFocused) {
             blockOpenRef.current = true
             isKeyboardOpenRef.current = false
-            Keyboard.dismiss()
+            // In a browser, dismiss blurs whichever input is active. That can be the one which just took focus.
+            if (!SnowStyle.isWeb) Keyboard.dismiss()
             inputRef.current?.blur()
             setTimeout(() => {
                 blockOpenRef.current = false
@@ -105,6 +106,15 @@ export const SnowInput = (props) => {
         }
     }
 
+    // Tab and mouse clicks move the browser's focus directly, so the focus context has to catch up
+    const onBrowserFocus = () => {
+        if (!isFocusedRef.current) {
+            focusOn(focusPath)
+        }
+    }
+
+    // In a browser, the text is the tab stop instead of its wrapper.
+    // Remotes and touch screens only focus the wrapper, which then opens the keyboard.
     return focusWrap(
         <Pressable
             ref={focusRef}
@@ -113,7 +123,8 @@ export const SnowInput = (props) => {
                     openKeyboard()
                 }
             }}
-            style={textStyle} >
+            style={textStyle}
+            {...(SnowStyle.isWeb ? { tabIndex: -1 } : {})} >
             <TextInput
                 ref={inputRef}
                 secureTextEntry={props.secureTextEntry}
@@ -126,7 +137,8 @@ export const SnowInput = (props) => {
                     padding: 0
                 }]}
                 editable={true}
-                focusable={false}
+                focusable={SnowStyle.isWeb}
+                onFocus={SnowStyle.isWeb ? onBrowserFocus : undefined}
                 onChangeText={onChangeText}
                 onSubmitEditing={(eventObject) => onSubmit(eventObject.nativeEvent.text)}
                 value={props.value}
