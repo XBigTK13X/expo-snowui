@@ -1,4 +1,4 @@
-const SNOWUI_VERSION = "1.8.24"
+const SNOWUI_VERSION = "1.8.33"
 
 import { useStyleContext } from '../context/snow-style-context'
 
